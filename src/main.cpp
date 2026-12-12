@@ -8,6 +8,12 @@
 #include <Geode/loader/SettingV3.hpp>
 #include <Geode/modify/CCApplication.hpp>
 #include <Geode/modify/CCDirector.hpp>
+#include <Geode/modify/CCParticleSystemQuad.hpp>
+#include <Geode/modify/PauseLayer.hpp>
+#include <Geode/modify/PlayerObject.hpp>
+#include <Geode/binding/CCMenuItemToggler.hpp>
+#include <Geode/ui/BasedButtonSprite.hpp>
+#include <Geode/ui/Popup.hpp>
 
 using namespace geode::prelude;
 
@@ -21,6 +27,11 @@ namespace {
 	double targetFPS() {
 		if (Mod::get()->getSettingValue<bool>("unlimited")) return kUnlimitedFPS;
 		return static_cast<double>(Mod::get()->getSettingValue<int64_t>("target-fps"));
+	}
+
+	// Opciones puramente visuales; con el mod apagado no se aplica ninguna.
+	bool visualOn(char const* key) {
+		return optEnabled() && Mod::get()->getSettingValue<bool>(key);
 	}
 
 	// Intervalo de animación que debe usarse en vez del que pide el juego.
@@ -45,6 +56,22 @@ namespace {
 class $modify(OptimizerApp, CCApplication) {
 	void setAnimationInterval(double interval) {
 		CCApplication::setAnimationInterval(effectiveInterval(interval));
+	}
+};
+
+// ---------- Opciones visuales (no cambian la jugabilidad) ----------
+
+class $modify(OptimizerParticles, CCParticleSystemQuad) {
+	void draw() {
+		if (visualOn("hide-particles")) return;
+		CCParticleSystemQuad::draw();
+	}
+};
+
+class $modify(OptimizerPlayer, PlayerObject) {
+	void playDeathEffect() {
+		if (visualOn("hide-death-effect")) return;
+		PlayerObject::playDeathEffect();
 	}
 };
 
@@ -127,6 +154,111 @@ namespace {
 		}
 	}
 }
+
+// ---------- Botón en la pausa ----------
+
+class OptimizerPopup : public Popup {
+	static constexpr char const* kKeys[] = {
+		"enabled", "unlimited", "show-fps", "hide-particles", "hide-death-effect"
+	};
+	static constexpr char const* kNames[] = {
+		"Activar Optimizer S4", "FPS sin límite", "Mostrar contador de FPS",
+		"Quitar partículas", "Quitar efecto de muerte"
+	};
+
+	// isToggled() todavía tiene el valor anterior al toque
+	void onToggle(CCObject* sender) {
+		auto toggle = static_cast<CCMenuItemToggler*>(sender);
+		Mod::get()->setSettingValue<bool>(kKeys[toggle->getTag()], !toggle->isToggled());
+	}
+
+	bool init() {
+		if (!Popup::init(340.f, 235.f)) return false;
+		this->setTitle("Optimizer S4");
+
+		for (int i = 0; i < 5; i++) {
+			float y = 180.f - 32.f * i;
+			auto toggle = CCMenuItemToggler::createWithStandardSprites(this, menu_selector(OptimizerPopup::onToggle), .7f);
+			toggle->setTag(i);
+			toggle->toggle(Mod::get()->getSettingValue<bool>(kKeys[i]));
+			toggle->setPosition({30.f, y});
+			m_buttonMenu->addChild(toggle);
+
+			auto label = CCLabelBMFont::create(kNames[i], "bigFont.fnt");
+			label->setAnchorPoint({0.f, .5f});
+			label->setPosition({52.f, y});
+			label->limitLabelWidth(270.f, .45f, .1f);
+			m_mainLayer->addChild(label);
+		}
+
+		auto note = CCLabelBMFont::create("Solo visual: no cambia fisica, TPS ni hitboxes", "chatFont.fnt");
+		note->setScale(.55f);
+		note->setOpacity(170);
+		note->setPosition({170.f, 16.f});
+		m_mainLayer->addChild(note);
+		return true;
+	}
+
+public:
+	static OptimizerPopup* create() {
+		auto popup = new OptimizerPopup();
+		if (popup->init()) {
+			popup->autorelease();
+			return popup;
+		}
+		delete popup;
+		return nullptr;
+	}
+};
+
+class $modify(OptimizerPauseLayer, PauseLayer) {
+	void onOptimizerOptions(CCObject*) {
+		OptimizerPopup::create()->show();
+	}
+
+	// Después de Node IDs, para que las columnas de botones ya tengan nombre
+	static void onModify(auto& self) {
+		(void) self.setHookPriorityAfterPost("PauseLayer::customSetup", "geode.node-ids");
+	}
+
+	void customSetup() {
+		PauseLayer::customSetup();
+		auto label = CCLabelBMFont::create("FPS", "bigFont.fnt");
+		label->setScale(.55f);
+		CCNode* sprite = CircleButtonSprite::create(label, CircleBaseColor::Green, CircleBaseSize::Small);
+		if (!sprite) sprite = ButtonSprite::create("FPS", "goldFont.fnt", "GJ_button_01.png", .8f);
+
+		// Dentro de la columna derecha, que acomoda los botones sin encimarlos
+		auto column = this->getChildByID("right-button-menu");
+		float size = 32.f;
+		if (column) {
+			// Mismo tamaño que los botones que ya están
+			for (auto child : column->getChildrenExt()) {
+				float width = child->getScaledContentSize().width;
+				if (child->isVisible() && width >= 20.f && width <= 50.f) {
+					size = width;
+					break;
+				}
+			}
+		}
+		sprite->setScale(size / sprite->getContentSize().width);
+		auto button = CCMenuItemSpriteExtra::create(sprite, this, menu_selector(OptimizerPauseLayer::onOptimizerOptions));
+		button->setID("optimizer-options-button"_spr);
+
+		if (column) {
+			column->addChild(button);
+			column->updateLayout();
+			return;
+		}
+		// Sin Node IDs: esquina inferior izquierda
+		auto menu = CCMenu::create();
+		menu->setID("optimizer-options-menu"_spr);
+		menu->setPosition({0.f, 0.f});
+		button->setPosition({28.f, 28.f});
+		menu->addChild(button);
+		this->addChild(menu, 20);
+	}
+};
 
 // Cada vez que cambia la escena, el contador (si está activo) se mueve a la nueva.
 class $modify(OptimizerDirector, CCDirector) {

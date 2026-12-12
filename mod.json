@@ -11,7 +11,11 @@
 	"developer": "s4mathy",
 	"description": "Saca los máximos FPS posibles sin dar ventaja: solo cambia la fluidez visual, nunca la física.",
 	"repository": "https://github.com/s4mathy/Geometry-dash-mod-optimizer-s4",
-	"tags": ["performance", "enhancement", "utility"],
+	"tags": [
+		"performance",
+		"enhancement",
+		"utility"
+	],
 	"settings": {
 		"enabled": {
 			"type": "bool",
@@ -47,7 +51,24 @@
 			"type": "string",
 			"name": "Esquina del contador",
 			"default": "Arriba izquierda",
-			"one-of": ["Arriba izquierda", "Arriba derecha", "Abajo izquierda", "Abajo derecha"]
+			"one-of": [
+				"Arriba izquierda",
+				"Arriba derecha",
+				"Abajo izquierda",
+				"Abajo derecha"
+			]
+		},
+		"hide-particles": {
+			"type": "bool",
+			"name": "Quitar partículas",
+			"description": "No dibuja partículas. Solo visual: no afecta la jugabilidad.",
+			"default": false
+		},
+		"hide-death-effect": {
+			"type": "bool",
+			"name": "Quitar efecto de muerte",
+			"description": "No muestra la explosión al morir. Solo visual.",
+			"default": false
 		}
 	}
 }
