@@ -69,6 +69,42 @@
 			"name": "Quitar efecto de muerte",
 			"description": "No muestra la explosión al morir. Solo visual.",
 			"default": false
+		},
+		"hide-background": {
+			"type": "bool",
+			"name": "Quitar fondo",
+			"description": "No dibuja el fondo del nivel. Puede afectar la visibilidad.",
+			"default": false
+		},
+		"hide-middleground": {
+			"type": "bool",
+			"name": "Quitar fondo medio",
+			"description": "No dibuja la capa media (middleground). Puede afectar la visibilidad.",
+			"default": false
+		},
+		"hide-ground": {
+			"type": "bool",
+			"name": "Quitar suelo",
+			"description": "No dibuja el suelo ni su linea. Puede afectar la visibilidad.",
+			"default": false
+		},
+		"hide-trails": {
+			"type": "bool",
+			"name": "Quitar estelas y ola",
+			"description": "Oculta las estelas del jugador y de la ola. Puede afectar la visibilidad.",
+			"default": false
+		},
+		"hide-decoration": {
+			"type": "bool",
+			"name": "Quitar decoracion",
+			"description": "Oculta los objetos de decoracion (los que no tienen hitbox). Puede afectar la visibilidad del nivel.",
+			"default": false
+		},
+		"no-shake": {
+			"type": "bool",
+			"name": "Quitar sacudida de camara",
+			"description": "Ignora los triggers de sacudida de pantalla.",
+			"default": false
 		}
 	}
 }

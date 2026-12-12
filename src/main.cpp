@@ -1,14 +1,18 @@
 // Optimizer S4
 //
-// Regla de oro de este mod: SOLO toca la cadencia de render (cuántas veces por
-// segundo se dibuja la pantalla). No hookea nada de física, TPS, hitboxes,
-// input, velocidad ni tiempos de intento, así que no da ninguna ventaja.
+// Solo toca el render: cuantas veces por segundo se dibuja la pantalla y que
+// elementos visuales se dibujan. No hookea fisica, TPS, hitboxes, input,
+// velocidad ni tiempos de intento. Algunas opciones visuales (fondo, suelo,
+// decoracion...) pueden cambiar lo que ves, por eso estan apagadas por defecto.
 
 #include <Geode/Geode.hpp>
 #include <Geode/loader/SettingV3.hpp>
 #include <Geode/modify/CCApplication.hpp>
 #include <Geode/modify/CCDirector.hpp>
 #include <Geode/modify/CCParticleSystemQuad.hpp>
+#include <Geode/modify/GJBaseGameLayer.hpp>
+#include <Geode/modify/GameObject.hpp>
+#include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/PauseLayer.hpp>
 #include <Geode/modify/PlayerObject.hpp>
 #include <Geode/binding/CCMenuItemToggler.hpp>
@@ -29,9 +33,29 @@ namespace {
 		return static_cast<double>(Mod::get()->getSettingValue<int64_t>("target-fps"));
 	}
 
-	// Opciones puramente visuales; con el mod apagado no se aplica ninguna.
-	bool visualOn(char const* key) {
-		return optEnabled() && Mod::get()->getSettingValue<bool>(key);
+	// Opciones visuales. Se guardan en cache porque algunos hooks se llaman
+	// miles de veces por segundo y leer los ajustes ahi seria lento.
+	enum Opt {
+		OptParticles, OptDeath, OptBackground, OptMiddleground,
+		OptGround, OptTrails, OptDecoration, OptShake, OptCount
+	};
+	constexpr char const* kOptKeys[OptCount] = {
+		"hide-particles", "hide-death-effect", "hide-background", "hide-middleground",
+		"hide-ground", "hide-trails", "hide-decoration", "no-shake"
+	};
+	bool g_enabled = true;
+	bool g_opts[OptCount] = {};
+
+	void reloadOpts() {
+		g_enabled = optEnabled();
+		for (int i = 0; i < OptCount; i++) {
+			g_opts[i] = Mod::get()->getSettingValue<bool>(kOptKeys[i]);
+		}
+	}
+
+	// Con el mod apagado no se aplica ninguna opcion.
+	inline bool visualOn(Opt o) {
+		return g_enabled && g_opts[o];
 	}
 
 	// Intervalo de animación que debe usarse en vez del que pide el juego.
@@ -59,19 +83,56 @@ class $modify(OptimizerApp, CCApplication) {
 	}
 };
 
-// ---------- Opciones visuales (no cambian la jugabilidad) ----------
+// ---------- Opciones visuales (no tocan la fisica) ----------
 
 class $modify(OptimizerParticles, CCParticleSystemQuad) {
 	void draw() {
-		if (visualOn("hide-particles")) return;
+		if (visualOn(OptParticles)) return;
 		CCParticleSystemQuad::draw();
 	}
 };
 
 class $modify(OptimizerPlayer, PlayerObject) {
 	void playDeathEffect() {
-		if (visualOn("hide-death-effect")) return;
+		if (visualOn(OptDeath)) return;
 		PlayerObject::playDeathEffect();
+	}
+};
+
+// Fondo, suelo y estelas: se ocultan cada frame porque el juego los vuelve a mostrar.
+// Al apagar una opcion vuelven al reiniciar el nivel.
+class $modify(OptimizerPlay, PlayLayer) {
+	void postUpdate(float dt) {
+		PlayLayer::postUpdate(dt);
+		if (!g_enabled) return;
+		if (g_opts[OptBackground] && m_background) m_background->setVisible(false);
+		if (g_opts[OptMiddleground] && m_middleground) m_middleground->setVisible(false);
+		if (g_opts[OptGround]) {
+			if (m_groundLayer) m_groundLayer->setVisible(false);
+			if (m_groundLayer2) m_groundLayer2->setVisible(false);
+		}
+		if (g_opts[OptTrails]) {
+			for (auto player : { m_player1, m_player2 }) {
+				if (!player) continue;
+				if (player->m_regularTrail) player->m_regularTrail->setVisible(false);
+				if (player->m_waveTrail) player->m_waveTrail->setVisible(false);
+			}
+		}
+	}
+};
+
+// Decoracion = objetos sin hitbox; no se dibujan.
+class $modify(OptimizerObject, GameObject) {
+	void setVisible(bool visible) {
+		if (visible && g_enabled && g_opts[OptDecoration] && m_isDecoration) visible = false;
+		GameObject::setVisible(visible);
+	}
+};
+
+class $modify(OptimizerBaseLayer, GJBaseGameLayer) {
+	void shakeCamera(float duration, float strength, float interval) {
+		if (visualOn(OptShake)) return;
+		GJBaseGameLayer::shakeCamera(duration, strength, interval);
 	}
 };
 
@@ -158,43 +219,48 @@ namespace {
 // ---------- Botón en la pausa ----------
 
 class OptimizerPopup : public Popup {
-	static constexpr char const* kKeys[] = {
-		"enabled", "unlimited", "show-fps", "hide-particles", "hide-death-effect"
+	static constexpr int kCount = 11;
+	static constexpr char const* kKeys[kCount] = {
+		"enabled", "unlimited", "show-fps",
+		"hide-particles", "hide-death-effect", "hide-background",
+		"hide-middleground", "hide-ground", "hide-trails", "hide-decoration", "no-shake"
 	};
-	static constexpr char const* kNames[] = {
-		"Activar Optimizer S4", "FPS sin límite", "Mostrar contador de FPS",
-		"Quitar partículas", "Quitar efecto de muerte"
+	static constexpr char const* kNames[kCount] = {
+		"Activar Optimizer S4", "FPS sin limite", "Contador de FPS",
+		"Quitar particulas", "Quitar efecto de muerte", "Quitar fondo",
+		"Quitar fondo medio", "Quitar suelo", "Quitar estelas y ola", "Quitar decoracion", "Quitar sacudida"
 	};
 
-	// isToggled() todavía tiene el valor anterior al toque
+	// isToggled() todavia tiene el valor anterior al toque
 	void onToggle(CCObject* sender) {
 		auto toggle = static_cast<CCMenuItemToggler*>(sender);
 		Mod::get()->setSettingValue<bool>(kKeys[toggle->getTag()], !toggle->isToggled());
 	}
 
 	bool init() {
-		if (!Popup::init(340.f, 235.f)) return false;
+		if (!Popup::init(400.f, 230.f)) return false;
 		this->setTitle("Optimizer S4");
 
-		for (int i = 0; i < 5; i++) {
-			float y = 180.f - 32.f * i;
-			auto toggle = CCMenuItemToggler::createWithStandardSprites(this, menu_selector(OptimizerPopup::onToggle), .7f);
+		for (int i = 0; i < kCount; i++) {
+			float x = i < 6 ? 28.f : 218.f;
+			float y = 172.f - 27.f * (i % 6);
+			auto toggle = CCMenuItemToggler::createWithStandardSprites(this, menu_selector(OptimizerPopup::onToggle), .65f);
 			toggle->setTag(i);
 			toggle->toggle(Mod::get()->getSettingValue<bool>(kKeys[i]));
-			toggle->setPosition({30.f, y});
+			toggle->setPosition({x, y});
 			m_buttonMenu->addChild(toggle);
 
 			auto label = CCLabelBMFont::create(kNames[i], "bigFont.fnt");
 			label->setAnchorPoint({0.f, .5f});
-			label->setPosition({52.f, y});
-			label->limitLabelWidth(270.f, .45f, .1f);
+			label->setPosition({x + 20.f, y});
+			label->limitLabelWidth(140.f, .42f, .1f);
 			m_mainLayer->addChild(label);
 		}
 
-		auto note = CCLabelBMFont::create("Solo visual: no cambia fisica, TPS ni hitboxes", "chatFont.fnt");
+		auto note = CCLabelBMFont::create("Algunas opciones pueden afectar la visibilidad", "chatFont.fnt");
 		note->setScale(.55f);
 		note->setOpacity(170);
-		note->setPosition({170.f, 16.f});
+		note->setPosition({200.f, 14.f});
 		m_mainLayer->addChild(note);
 		return true;
 	}
@@ -271,7 +337,11 @@ class $modify(OptimizerDirector, CCDirector) {
 };
 
 $on_mod(Loaded) {
-	listenForSettingChanges<bool>("enabled", [](bool) { reapplyInterval(); });
+	reloadOpts();
+	listenForSettingChanges<bool>("enabled", [](bool) { reloadOpts(); reapplyInterval(); });
+	for (auto key : kOptKeys) {
+		listenForSettingChanges<bool>(key, [](bool) { reloadOpts(); });
+	}
 	listenForSettingChanges<bool>("unlimited", [](bool) { reapplyInterval(); });
 	listenForSettingChanges<int64_t>("target-fps", [](int64_t) { reapplyInterval(); });
 	listenForSettingChanges<bool>("show-fps", [](bool) { refreshCounter(); });
@@ -284,5 +354,5 @@ $on_mod(Loaded) {
 		refreshCounter();
 	});
 
-	log::info("Optimizer S4 cargado: solo se modifica el intervalo de render, la fisica no se toca.");
+	log::info("Optimizer S4 cargado: solo se modifica el render, la fisica no se toca.");
 }
