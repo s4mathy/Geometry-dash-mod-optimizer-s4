@@ -37,11 +37,11 @@ namespace {
 	// miles de veces por segundo y leer los ajustes ahi seria lento.
 	enum Opt {
 		OptParticles, OptDeath, OptBackground, OptMiddleground,
-		OptGround, OptTrails, OptDecoration, OptShake, OptCount
+		OptGround, OptTrails, OptDecoration, OptShake, OptGlow, OptHud, OptCount
 	};
 	constexpr char const* kOptKeys[OptCount] = {
 		"hide-particles", "hide-death-effect", "hide-background", "hide-middleground",
-		"hide-ground", "hide-trails", "hide-decoration", "no-shake"
+		"hide-ground", "hide-trails", "hide-decoration", "no-shake", "hide-glow", "hide-hud"
 	};
 	bool g_enabled = true;
 	bool g_opts[OptCount] = {};
@@ -90,6 +90,13 @@ class $modify(OptimizerParticles, CCParticleSystemQuad) {
 		if (visualOn(OptParticles)) return;
 		CCParticleSystemQuad::draw();
 	}
+
+	// Con las particulas ocultas tampoco se arma su geometria: ahorra CPU.
+	// La vida de las particulas sigue igual, asi que se eliminan como siempre.
+	void updateQuadWithParticle(tCCParticle* particle, CCPoint const& newPosition) {
+		if (visualOn(OptParticles)) return;
+		CCParticleSystemQuad::updateQuadWithParticle(particle, newPosition);
+	}
 };
 
 class $modify(OptimizerPlayer, PlayerObject) {
@@ -111,6 +118,10 @@ class $modify(OptimizerPlay, PlayLayer) {
 			if (m_groundLayer) m_groundLayer->setVisible(false);
 			if (m_groundLayer2) m_groundLayer2->setVisible(false);
 		}
+		if (g_opts[OptHud]) {
+			if (m_progressBar) m_progressBar->setVisible(false);
+			if (m_percentageLabel) m_percentageLabel->setVisible(false);
+		}
 		if (g_opts[OptTrails]) {
 			for (auto player : { m_player1, m_player2 }) {
 				if (!player) continue;
@@ -126,6 +137,12 @@ class $modify(OptimizerObject, GameObject) {
 	void setVisible(bool visible) {
 		if (visible && g_enabled && g_opts[OptDecoration] && m_isDecoration) visible = false;
 		GameObject::setVisible(visible);
+	}
+
+	// Sin brillo no se crea el sprite extra de cada objeto con glow.
+	void addGlow(gd::string frame) {
+		if (visualOn(OptGlow)) return;
+		GameObject::addGlow(frame);
 	}
 };
 
@@ -219,16 +236,18 @@ namespace {
 // ---------- Botón en la pausa ----------
 
 class OptimizerPopup : public Popup {
-	static constexpr int kCount = 11;
+	static constexpr int kCount = 14;
 	static constexpr char const* kKeys[kCount] = {
 		"enabled", "unlimited", "show-fps",
 		"hide-particles", "hide-death-effect", "hide-background",
-		"hide-middleground", "hide-ground", "hide-trails", "hide-decoration", "no-shake"
+		"hide-middleground", "hide-ground", "hide-trails", "hide-decoration", "no-shake",
+		"hide-glow", "hide-hud"
 	};
 	static constexpr char const* kNames[kCount] = {
 		"Activar Optimizer S4", "FPS sin limite", "Contador de FPS",
 		"Quitar particulas", "Quitar efecto de muerte", "Quitar fondo",
-		"Quitar fondo medio", "Quitar suelo", "Quitar estelas y ola", "Quitar decoracion", "Quitar sacudida"
+		"Quitar fondo medio", "Quitar suelo", "Quitar estelas y ola", "Quitar decoracion", "Quitar sacudida",
+		"Quitar brillo (glow)", "Quitar barra de progreso"
 	};
 
 	// isToggled() todavia tiene el valor anterior al toque
@@ -242,8 +261,8 @@ class OptimizerPopup : public Popup {
 		this->setTitle("Optimizer S4");
 
 		for (int i = 0; i < kCount; i++) {
-			float x = i < 6 ? 28.f : 218.f;
-			float y = 172.f - 27.f * (i % 6);
+			float x = i < 7 ? 28.f : 218.f;
+			float y = 176.f - 24.f * (i % 7);
 			auto toggle = CCMenuItemToggler::createWithStandardSprites(this, menu_selector(OptimizerPopup::onToggle), .65f);
 			toggle->setTag(i);
 			toggle->toggle(Mod::get()->getSettingValue<bool>(kKeys[i]));
