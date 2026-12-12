@@ -1,0 +1,55 @@
+{
+	"geode": "v5.10.1",
+	"gd": {
+		"win": "*",
+		"android32": "*",
+		"android64": "*",
+		"mac": "*",
+		"ios": "*"
+	},
+	"version": "v1.0.0",
+	"id": "s4mathy.optimizer-s4",
+	"name": "Optimizer S4",
+	"developer": "s4mathy",
+	"description": "Saca los máximos FPS posibles sin dar ventaja: solo cambia la fluidez visual, nunca la física.",
+	"repository": "https://github.com/s4mathy/Geometry-dash-mod-optimizer-s4",
+	"tags": ["performance", "enhancement", "utility"],
+	"settings": {
+		"enabled": {
+			"type": "bool",
+			"name": "Activar desbloqueo de FPS",
+			"description": "Si lo desactivas, el juego usa su límite normal.",
+			"default": true
+		},
+		"unlimited": {
+			"type": "bool",
+			"name": "FPS sin límite",
+			"description": "Ignora el valor de abajo y deja que tu pantalla/GPU marque el máximo (en móvil el techo real es la tasa de refresco de la pantalla).",
+			"default": false
+		},
+		"target-fps": {
+			"type": "int",
+			"name": "FPS objetivo",
+			"description": "FPS de renderizado. No cambia la física del juego.",
+			"default": 240,
+			"min": 30,
+			"max": 1000,
+			"control": {
+				"slider": true,
+				"slider-step": 10
+			}
+		},
+		"show-fps": {
+			"type": "bool",
+			"name": "Mostrar contador de FPS",
+			"description": "Muestra un contador pequeño en una esquina (solo informativo).",
+			"default": false
+		},
+		"fps-corner": {
+			"type": "string",
+			"name": "Esquina del contador",
+			"default": "Arriba izquierda",
+			"one-of": ["Arriba izquierda", "Arriba derecha", "Abajo izquierda", "Abajo derecha"]
+		}
+	}
+}

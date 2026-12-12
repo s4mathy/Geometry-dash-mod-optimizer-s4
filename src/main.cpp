@@ -1,0 +1,137 @@
+// Optimizer S4
+//
+// Regla de oro de este mod: SOLO toca la cadencia de render (cuántas veces por
+// segundo se dibuja la pantalla). No hookea nada de física, TPS, hitboxes,
+// input, velocidad ni tiempos de intento, así que no da ninguna ventaja.
+
+#include <Geode/Geode.hpp>
+#include <Geode/loader/SettingV3.hpp>
+#include <Geode/modify/CCApplication.hpp>
+
+using namespace geode::prelude;
+
+namespace {
+	constexpr double kUnlimitedFPS = 1000.0;
+
+	bool optEnabled() {
+		return Mod::get()->getSettingValue<bool>("enabled");
+	}
+
+	double targetFPS() {
+		if (Mod::get()->getSettingValue<bool>("unlimited")) return kUnlimitedFPS;
+		return static_cast<double>(Mod::get()->getSettingValue<int64_t>("target-fps"));
+	}
+
+	// Intervalo de animación que debe usarse en vez del que pide el juego.
+	double effectiveInterval(double requested) {
+		if (!optEnabled()) return requested;
+		double fps = targetFPS();
+		if (fps < 1.0) return requested;
+		return 1.0 / fps;
+	}
+
+	// Fuerza al juego a re-aplicar el intervalo (pasa por el hook de abajo).
+	void reapplyInterval() {
+		auto app = CCApplication::sharedApplication();
+		if (!app) return;
+		// El valor que pasamos solo sirve de "original"; el hook lo sustituye
+		// si el mod está activo, o lo deja tal cual (60 FPS) si no lo está.
+		app->setAnimationInterval(1.0 / 60.0);
+	}
+}
+
+// Único punto donde el mod interviene en el juego: el intervalo de dibujado.
+class $modify(OptimizerApp, CCApplication) {
+	void setAnimationInterval(double interval) {
+		CCApplication::setAnimationInterval(effectiveInterval(interval));
+	}
+};
+
+// ---------- Contador de FPS (solo informativo) ----------
+
+class FpsCounter : public CCNode {
+protected:
+	CCLabelBMFont* m_label = nullptr;
+	float m_accum = 0.f;
+	int m_frames = 0;
+
+	bool init() override {
+		if (!CCNode::init()) return false;
+		m_label = CCLabelBMFont::create("0 FPS", "bigFont.fnt");
+		m_label->setScale(0.35f);
+		m_label->setOpacity(190);
+		this->addChild(m_label);
+		this->setZOrder(100000);
+		this->scheduleUpdate();
+		this->reposition();
+		return true;
+	}
+
+	void update(float dt) override {
+		m_accum += dt;
+		m_frames++;
+		if (m_accum >= 0.5f) {
+			m_label->setString(fmt::format("{} FPS", static_cast<int>(m_frames / m_accum + 0.5f)).c_str());
+			m_accum = 0.f;
+			m_frames = 0;
+		}
+	}
+
+public:
+	static FpsCounter* get() {
+		static Ref<FpsCounter> inst = nullptr;
+		if (!inst) {
+			auto n = new FpsCounter();
+			if (n->init()) {
+				n->autorelease();
+				inst = n;
+			} else {
+				CC_SAFE_DELETE(n);
+			}
+		}
+		return inst;
+	}
+
+	void reposition() {
+		auto win = CCDirector::get()->getWinSize();
+		auto corner = Mod::get()->getSettingValue<std::string>("fps-corner");
+		bool top = corner.find("Arriba") != std::string::npos;
+		bool left = corner.find("izquierda") != std::string::npos;
+		m_label->setAnchorPoint({ left ? 0.f : 1.f, top ? 1.f : 0.f });
+		this->setPosition({ left ? 6.f : win.width - 6.f, top ? win.height - 6.f : 6.f });
+	}
+};
+
+namespace {
+	void refreshCounter() {
+		auto counter = FpsCounter::get();
+		if (!counter) return;
+		bool show = Mod::get()->getSettingValue<bool>("show-fps");
+		if (show) {
+			counter->reposition();
+			if (!counter->getParent()) {
+				SceneManager::get()->keepAcrossScenes(counter);
+			}
+			counter->setVisible(true);
+		} else {
+			counter->setVisible(false);
+		}
+	}
+}
+
+$on_mod(Loaded) {
+	listenForSettingChanges<bool>("enabled", [](bool) { reapplyInterval(); });
+	listenForSettingChanges<bool>("unlimited", [](bool) { reapplyInterval(); });
+	listenForSettingChanges<int64_t>("target-fps", [](int64_t) { reapplyInterval(); });
+	listenForSettingChanges<bool>("show-fps", [](bool) { refreshCounter(); });
+	listenForSettingChanges<std::string>("fps-corner", [](std::string) { refreshCounter(); });
+
+	// El juego aplica su intervalo al arrancar; lo re-aplicamos una vez cargado el mod
+	// y mostramos el contador si estaba activado.
+	Loader::get()->queueInMainThread([] {
+		reapplyInterval();
+		refreshCounter();
+	});
+
+	log::info("Optimizer S4 cargado: solo se modifica el intervalo de render, la fisica no se toca.");
+}
