@@ -299,19 +299,23 @@ namespace {
 // ---------- Botón en la pausa ----------
 
 class OptimizerPopup : public Popup {
-	static constexpr int kCount = 15;
-	static constexpr char const* kKeys[kCount] = {
+	static constexpr char const* kKeys[] = {
 		"enabled", "unlimited", "show-fps", "show-profiler",
 		"hide-particles", "hide-death-effect", "hide-background",
 		"hide-middleground", "hide-ground", "hide-trails", "hide-decoration", "no-shake",
 		"hide-glow", "hide-hud"
 	};
-	static constexpr char const* kNames[kCount] = {
+	static constexpr char const* kNames[] = {
 		"Activar Optimizer S4", "FPS sin limite", "Contador de FPS", "Perfil de rendimiento",
 		"Quitar particulas", "Quitar efecto de muerte", "Quitar fondo",
 		"Quitar fondo medio", "Quitar suelo", "Quitar estelas y ola", "Quitar decoracion", "Quitar sacudida",
 		"Quitar brillo (glow)", "Quitar barra de progreso"
 	};
+
+	// El tamano sale de la lista, nunca a mano (antes un conteo mal puesto dejaba un texto nulo y crasheaba).
+	static constexpr int kCount = static_cast<int>(std::size(kKeys));
+	static_assert(std::size(kKeys) == std::size(kNames), "kKeys y kNames deben tener la misma cantidad");
+	static constexpr int kPerColumn = (kCount + 1) / 2;
 
 	// isToggled() todavia tiene el valor anterior al toque
 	void onToggle(CCObject* sender) {
@@ -324,8 +328,8 @@ class OptimizerPopup : public Popup {
 		this->setTitle("Optimizer S4");
 
 		for (int i = 0; i < kCount; i++) {
-			float x = i < 8 ? 28.f : 218.f;
-			float y = 192.f - 22.f * (i % 8);
+			float x = i < kPerColumn ? 28.f : 218.f;
+			float y = 192.f - 22.f * (i % kPerColumn);
 			auto toggle = CCMenuItemToggler::createWithStandardSprites(this, menu_selector(OptimizerPopup::onToggle), .65f);
 			toggle->setTag(i);
 			toggle->toggle(Mod::get()->getSettingValue<bool>(kKeys[i]));

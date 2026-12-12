@@ -1,3 +1,7 @@
+# v1.3.1
+
+- Arreglado: crash al pulsar el botón FPS en la pausa (la lista de opciones tenía un conteo mal puesto y dejaba un texto vacío). Ahora el tamaño se calcula solo.
+
 # v1.3.0
 
 - Nuevo: perfil de rendimiento. Muestra ms de lógica y de dibujado por frame, lotes y quads dibujados, junto al contador de FPS.
