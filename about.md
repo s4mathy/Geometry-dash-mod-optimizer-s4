@@ -6,10 +6,10 @@ Saca los máximos FPS posibles en Geometry Dash **sin dar ventaja a nadie**.
 - Contador de FPS opcional en la esquina que prefieras.
 - Funciona en Windows, Android (y el resto de plataformas de Geode) para 2.2081 y 2.2091.
 
-## Por qué es justo
+## Qué toca y qué no
 
-El mod **solo cambia cuántas veces por segundo se dibuja la pantalla**. No toca la física, los TPS, las hitboxes,
-el input, la velocidad del juego ni ningún tiempo. Todos los intentos se juegan exactamente igual con o sin el mod,
-solo se ven más fluidos.
+Desbloquea los FPS de render y trae opciones visuales opcionales (partículas, fondo, suelo, estelas, decoración...).
+**No** toca la física, los TPS, las hitboxes, el noclip, el input ni ningún tiempo.
+Las opciones que quitan elementos del nivel pueden afectar la visibilidad, por eso están apagadas por defecto.
 
 > En móvil, el máximo real depende de la tasa de refresco de la pantalla (60/90/120 Hz).

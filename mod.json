@@ -5,11 +5,11 @@
 		"android": "*",
 		"mac": "*"
 	},
-	"version": "v1.0.0",
+	"version": "v1.1.0",
 	"id": "s4mathy.optimizer-s4",
 	"name": "Optimizer S4",
 	"developer": "s4mathy",
-	"description": "Saca los máximos FPS posibles sin dar ventaja: solo cambia la fluidez visual, nunca la física.",
+	"description": "Saca los máximos FPS posibles: desbloquea el límite y quita elementos visuales opcionales. Nunca toca la física.",
 	"repository": "https://github.com/s4mathy/Geometry-dash-mod-optimizer-s4",
 	"tags": [
 		"performance",
