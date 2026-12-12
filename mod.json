@@ -3,8 +3,7 @@
 	"gd": {
 		"win": "*",
 		"android": "*",
-		"mac": "*",
-		"ios": "*"
+		"mac": "*"
 	},
 	"version": "v1.0.0",
 	"id": "s4mathy.optimizer-s4",

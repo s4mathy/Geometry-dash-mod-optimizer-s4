@@ -7,6 +7,7 @@
 #include <Geode/Geode.hpp>
 #include <Geode/loader/SettingV3.hpp>
 #include <Geode/modify/CCApplication.hpp>
+#include <Geode/modify/CCDirector.hpp>
 
 using namespace geode::prelude;
 
@@ -103,21 +104,39 @@ public:
 };
 
 namespace {
+	// Pone el contador como hijo de la escena indicada (lo saca de la anterior).
+	void attachCounter(CCScene* scene) {
+		if (!scene) return;
+		auto counter = FpsCounter::get();
+		if (!counter) return;
+		if (counter->getParent() == scene) return;
+		counter->removeFromParentAndCleanup(false);
+		scene->addChild(counter, 100000);
+	}
+
 	void refreshCounter() {
 		auto counter = FpsCounter::get();
 		if (!counter) return;
 		bool show = Mod::get()->getSettingValue<bool>("show-fps");
 		if (show) {
 			counter->reposition();
-			if (!counter->getParent()) {
-				SceneManager::get()->keepAcrossScenes(counter);
-			}
+			attachCounter(CCDirector::get()->getRunningScene());
 			counter->setVisible(true);
 		} else {
 			counter->setVisible(false);
 		}
 	}
 }
+
+// Cada vez que cambia la escena, el contador (si está activo) se mueve a la nueva.
+class $modify(OptimizerDirector, CCDirector) {
+	void willSwitchToScene(CCScene* scene) {
+		CCDirector::willSwitchToScene(scene);
+		if (Mod::get()->getSettingValue<bool>("show-fps")) {
+			attachCounter(scene);
+		}
+	}
+};
 
 $on_mod(Loaded) {
 	listenForSettingChanges<bool>("enabled", [](bool) { reapplyInterval(); });
