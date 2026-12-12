@@ -1,9 +1,8 @@
 {
-	"geode": "v5.10.1",
+	"geode": "5.10.1",
 	"gd": {
 		"win": "*",
-		"android32": "*",
-		"android64": "*",
+		"android": "*",
 		"mac": "*",
 		"ios": "*"
 	},
