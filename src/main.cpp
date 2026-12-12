@@ -6,10 +6,13 @@
 // decoracion...) pueden cambiar lo que ves, por eso estan apagadas por defecto.
 
 #include <Geode/Geode.hpp>
+#include <chrono>
 #include <Geode/loader/SettingV3.hpp>
 #include <Geode/modify/CCApplication.hpp>
 #include <Geode/modify/CCDirector.hpp>
 #include <Geode/modify/CCParticleSystemQuad.hpp>
+#include <Geode/modify/CCScheduler.hpp>
+#include <Geode/modify/CCSpriteBatchNode.hpp>
 #include <Geode/modify/GJBaseGameLayer.hpp>
 #include <Geode/modify/GameObject.hpp>
 #include <Geode/modify/PlayLayer.hpp>
@@ -33,6 +36,36 @@ namespace {
 		return static_cast<double>(Mod::get()->getSettingValue<int64_t>("target-fps"));
 	}
 
+	// ---- Perfilador: mide logica (scheduler) y dibujado por frame ----
+	using Clock = std::chrono::steady_clock;
+	bool g_profile = false;
+	double g_frameUpd = 0.0;                      // ms de logica del frame actual
+	int g_frameBatches = 0, g_frameQuads = 0;     // lotes y quads dibujados en el frame actual
+	double g_sumUpd = 0.0, g_sumDraw = 0.0;
+	long g_sumBatches = 0, g_sumQuads = 0;
+	int g_sumFrames = 0;
+
+	inline double msSince(Clock::time_point t) {
+		return std::chrono::duration<double, std::milli>(Clock::now() - t).count();
+	}
+
+	struct ProfileAvg { double upd, draw; long batches, quads; };
+
+	// Promedio por frame desde la ultima vez, y reinicia los acumuladores.
+	ProfileAvg takeProfile() {
+		ProfileAvg a{0, 0, 0, 0};
+		if (g_sumFrames > 0) {
+			a.upd = g_sumUpd / g_sumFrames;
+			a.draw = g_sumDraw / g_sumFrames;
+			a.batches = g_sumBatches / g_sumFrames;
+			a.quads = g_sumQuads / g_sumFrames;
+		}
+		g_sumUpd = g_sumDraw = 0.0;
+		g_sumBatches = g_sumQuads = 0;
+		g_sumFrames = 0;
+		return a;
+	}
+
 	// Opciones visuales. Se guardan en cache porque algunos hooks se llaman
 	// miles de veces por segundo y leer los ajustes ahi seria lento.
 	enum Opt {
@@ -48,6 +81,7 @@ namespace {
 
 	void reloadOpts() {
 		g_enabled = optEnabled();
+		g_profile = g_enabled && Mod::get()->getSettingValue<bool>("show-profiler");
 		for (int i = 0; i < OptCount; i++) {
 			g_opts[i] = Mod::get()->getSettingValue<bool>(kOptKeys[i]);
 		}
@@ -153,6 +187,30 @@ class $modify(OptimizerBaseLayer, GJBaseGameLayer) {
 	}
 };
 
+// ---------- Perfilador (solo mide, no cambia nada) ----------
+
+class $modify(OptimizerProfScheduler, CCScheduler) {
+	void update(float dt) {
+		if (!g_profile) {
+			CCScheduler::update(dt);
+			return;
+		}
+		auto t0 = Clock::now();
+		CCScheduler::update(dt);
+		g_frameUpd += msSince(t0);
+	}
+};
+
+class $modify(OptimizerProfBatch, CCSpriteBatchNode) {
+	void draw() {
+		if (g_profile) {
+			g_frameBatches++;
+			if (auto atlas = this->getTextureAtlas()) g_frameQuads += static_cast<int>(atlas->getTotalQuads());
+		}
+		CCSpriteBatchNode::draw();
+	}
+};
+
 // ---------- Contador de FPS (solo informativo) ----------
 
 class FpsCounter : public CCNode {
@@ -177,7 +235,12 @@ protected:
 		m_accum += dt;
 		m_frames++;
 		if (m_accum >= 0.5f) {
-			m_label->setString(fmt::format("{} FPS", static_cast<int>(m_frames / m_accum + 0.5f)).c_str());
+			auto text = fmt::format("{} FPS", static_cast<int>(m_frames / m_accum + 0.5f));
+			if (g_profile) {
+				auto a = takeProfile();
+				text += fmt::format("\nlogica {:.1f} ms | dibujo {:.1f} ms\n{} lotes | {} quads", a.upd, a.draw, a.batches, a.quads);
+			}
+			m_label->setString(text.c_str());
 			m_accum = 0.f;
 			m_frames = 0;
 		}
@@ -222,7 +285,7 @@ namespace {
 	void refreshCounter() {
 		auto counter = FpsCounter::get();
 		if (!counter) return;
-		bool show = Mod::get()->getSettingValue<bool>("show-fps");
+		bool show = Mod::get()->getSettingValue<bool>("show-fps") || Mod::get()->getSettingValue<bool>("show-profiler");
 		if (show) {
 			counter->reposition();
 			attachCounter(CCDirector::get()->getRunningScene());
@@ -236,15 +299,15 @@ namespace {
 // ---------- Botón en la pausa ----------
 
 class OptimizerPopup : public Popup {
-	static constexpr int kCount = 14;
+	static constexpr int kCount = 15;
 	static constexpr char const* kKeys[kCount] = {
-		"enabled", "unlimited", "show-fps",
+		"enabled", "unlimited", "show-fps", "show-profiler",
 		"hide-particles", "hide-death-effect", "hide-background",
 		"hide-middleground", "hide-ground", "hide-trails", "hide-decoration", "no-shake",
 		"hide-glow", "hide-hud"
 	};
 	static constexpr char const* kNames[kCount] = {
-		"Activar Optimizer S4", "FPS sin limite", "Contador de FPS",
+		"Activar Optimizer S4", "FPS sin limite", "Contador de FPS", "Perfil de rendimiento",
 		"Quitar particulas", "Quitar efecto de muerte", "Quitar fondo",
 		"Quitar fondo medio", "Quitar suelo", "Quitar estelas y ola", "Quitar decoracion", "Quitar sacudida",
 		"Quitar brillo (glow)", "Quitar barra de progreso"
@@ -257,12 +320,12 @@ class OptimizerPopup : public Popup {
 	}
 
 	bool init() {
-		if (!Popup::init(400.f, 230.f)) return false;
+		if (!Popup::init(400.f, 245.f)) return false;
 		this->setTitle("Optimizer S4");
 
 		for (int i = 0; i < kCount; i++) {
-			float x = i < 7 ? 28.f : 218.f;
-			float y = 176.f - 24.f * (i % 7);
+			float x = i < 8 ? 28.f : 218.f;
+			float y = 192.f - 22.f * (i % 8);
 			auto toggle = CCMenuItemToggler::createWithStandardSprites(this, menu_selector(OptimizerPopup::onToggle), .65f);
 			toggle->setTag(i);
 			toggle->toggle(Mod::get()->getSettingValue<bool>(kKeys[i]));
@@ -349,9 +412,28 @@ class $modify(OptimizerPauseLayer, PauseLayer) {
 class $modify(OptimizerDirector, CCDirector) {
 	void willSwitchToScene(CCScene* scene) {
 		CCDirector::willSwitchToScene(scene);
-		if (Mod::get()->getSettingValue<bool>("show-fps")) {
+		if (Mod::get()->getSettingValue<bool>("show-fps") || Mod::get()->getSettingValue<bool>("show-profiler")) {
 			attachCounter(scene);
 		}
+	}
+
+	// Mide el frame completo; dibujo = total - logica (el scheduler corre dentro de drawScene).
+	void drawScene() {
+		if (!g_profile) {
+			CCDirector::drawScene();
+			return;
+		}
+		auto t0 = Clock::now();
+		g_frameUpd = 0.0;
+		g_frameBatches = 0;
+		g_frameQuads = 0;
+		CCDirector::drawScene();
+		double total = msSince(t0);
+		g_sumUpd += g_frameUpd;
+		g_sumDraw += std::max(0.0, total - g_frameUpd);
+		g_sumBatches += g_frameBatches;
+		g_sumQuads += g_frameQuads;
+		g_sumFrames++;
 	}
 };
 
@@ -364,6 +446,7 @@ $on_mod(Loaded) {
 	listenForSettingChanges<bool>("unlimited", [](bool) { reapplyInterval(); });
 	listenForSettingChanges<int64_t>("target-fps", [](int64_t) { reapplyInterval(); });
 	listenForSettingChanges<bool>("show-fps", [](bool) { refreshCounter(); });
+	listenForSettingChanges<bool>("show-profiler", [](bool) { reloadOpts(); refreshCounter(); });
 	listenForSettingChanges<std::string>("fps-corner", [](std::string) { refreshCounter(); });
 
 	// El juego aplica su intervalo al arrancar; lo re-aplicamos una vez cargado el mod

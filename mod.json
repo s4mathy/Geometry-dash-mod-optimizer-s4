@@ -5,7 +5,7 @@
 		"android": "*",
 		"mac": "*"
 	},
-	"version": "v1.2.0",
+	"version": "v1.3.0",
 	"id": "s4mathy.optimizer-s4",
 	"name": "Optimizer S4",
 	"developer": "s4mathy",
@@ -116,6 +116,12 @@
 			"type": "bool",
 			"name": "Quitar barra de progreso y porcentaje",
 			"description": "Oculta la barra y el porcentaje del nivel.",
+			"default": false
+		},
+		"show-profiler": {
+			"type": "bool",
+			"name": "Perfil de rendimiento",
+			"description": "Muestra junto al contador: ms de logica y de dibujado por frame, lotes y quads. Sirve para saber que pesa mas.",
 			"default": false
 		}
 	}
