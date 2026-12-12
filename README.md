@@ -9,7 +9,7 @@ Mod de [Geode](https://geode-sdk.org) para Geometry Dash **2.2081 y 2.2091** (Wi
 - Contador de FPS opcional (esquina configurable).
 - Opciones visuales, todas **apagadas por defecto**:
   - Quitar partículas, efecto de muerte, sacudida de cámara.
-  - Quitar fondo, fondo medio, suelo, estelas y ola, decoración.
+  - Quitar fondo, fondo medio, suelo, estelas y ola, decoración, brillo (glow), barra de progreso.
 
 ## Qué NO toca
 

@@ -1,3 +1,9 @@
+# v1.2.0
+
+- Quitar partículas ahora también evita armar su geometría (menos CPU).
+- Nueva opción: quitar brillo (glow) de los objetos. Aplica al cargar el nivel.
+- Nueva opción: quitar barra de progreso y porcentaje.
+
 # v1.1.0
 
 - Botón FPS en el menú de pausa con interruptores.
