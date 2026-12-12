@@ -105,6 +105,18 @@
 			"name": "Quitar sacudida de camara",
 			"description": "Ignora los triggers de sacudida de pantalla.",
 			"default": false
+		},
+		"hide-glow": {
+			"type": "bool",
+			"name": "Quitar brillo (glow)",
+			"description": "No crea el brillo de los objetos: menos sprites y menos draw calls. Aplica al cargar el nivel.",
+			"default": false
+		},
+		"hide-hud": {
+			"type": "bool",
+			"name": "Quitar barra de progreso y porcentaje",
+			"description": "Oculta la barra y el porcentaje del nivel.",
+			"default": false
 		}
 	}
 }
