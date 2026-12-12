@@ -1,3 +1,8 @@
+# v1.3.0
+
+- Nuevo: perfil de rendimiento. Muestra ms de lógica y de dibujado por frame, lotes y quads dibujados, junto al contador de FPS.
+- Sirve para medir qué pesa más en cada nivel antes de optimizar el renderizado.
+
 # v1.2.0
 
 - Quitar partículas ahora también evita armar su geometría (menos CPU).

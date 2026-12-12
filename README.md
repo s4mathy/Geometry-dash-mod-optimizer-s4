@@ -7,6 +7,7 @@ Mod de [Geode](https://geode-sdk.org) para Geometry Dash **2.2081 y 2.2091** (Wi
 - Desbloquea el límite de FPS de **render** (30 a 1000, o sin límite).
 - Botón **FPS** en el menú de pausa con todos los interruptores.
 - Contador de FPS opcional (esquina configurable).
+- Perfil de rendimiento opcional: ms de lógica y dibujado, lotes y quads por frame.
 - Opciones visuales, todas **apagadas por defecto**:
   - Quitar partículas, efecto de muerte, sacudida de cámara.
   - Quitar fondo, fondo medio, suelo, estelas y ola, decoración, brillo (glow), barra de progreso.
