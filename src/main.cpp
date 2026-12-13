@@ -174,7 +174,11 @@ class $modify(OptimizerObject, GameObject) {
 	}
 
 	// Sin brillo no se crea el sprite extra de cada objeto con glow.
+#if GEODE_COMP_GD_VERSION >= 22091
+	void addGlow(std::string frame) {
+#else
 	void addGlow(gd::string frame) {
+#endif
 		if (visualOn(OptGlow)) return;
 		GameObject::addGlow(frame);
 	}
