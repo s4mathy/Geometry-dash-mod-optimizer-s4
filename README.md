@@ -13,7 +13,7 @@ Mod de [Geode](https://geode-sdk.org) para Geometry Dash **2.2081 y 2.2091** (Wi
   - Quitar fondo, fondo medio, suelo, estelas y ola, decoración, brillo (glow), barra de progreso.
 
 - Quitar shaders de los niveles.
-- Ventana **Experimentales** (con aviso previo y descripción de cada una; apagadas por defecto): partículas a mitad de frecuencia, culling cada N frames, menús a 60 FPS, pausa a 60 FPS, liberar texturas al entrar, sin partículas fuera de pantalla.
+- Ventana **Experimentales** (con aviso previo y descripción de cada una; apagadas por defecto): partículas a mitad de frecuencia, culling cada N frames, FPS configurables en menús y en pausa, liberar texturas al entrar, sin partículas fuera de pantalla.
 
 ## Qué NO toca
 

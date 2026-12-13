@@ -5,7 +5,7 @@
 		"android": "*",
 		"mac": "*"
 	},
-	"version": "v1.5.0",
+	"version": "v1.5.1",
 	"id": "s4mathy.optimizer-s4",
 	"name": "Optimizer S4",
 	"developer": "s4mathy",
@@ -150,8 +150,8 @@
 		},
 		"menu-cap": {
 			"type": "bool",
-			"name": "EXP: limitar FPS en menus a 60",
-			"description": "Experimental. Fuera de los niveles y del editor usa maximo 60 FPS: menos calor y bateria.",
+			"name": "EXP: limitar FPS en menus",
+			"description": "Experimental. Fuera de los niveles y del editor usa los FPS que elijas en 'FPS en menus'.",
 			"default": false
 		},
 		"hide-shaders": {
@@ -162,8 +162,8 @@
 		},
 		"pause-cap": {
 			"type": "bool",
-			"name": "EXP: pausa a 60 FPS",
-			"description": "Experimental. Mientras el juego esta en pausa usa maximo 60 FPS.",
+			"name": "EXP: limitar FPS en pausa",
+			"description": "Experimental. Mientras el juego esta en pausa usa los FPS que elijas en 'FPS en pausa'.",
 			"default": false
 		},
 		"free-textures": {
@@ -177,6 +177,30 @@
 			"name": "EXP: sin particulas fuera de pantalla",
 			"description": "Experimental. No dibuja particulas cuyo emisor esta fuera de la pantalla.",
 			"default": false
+		},
+		"menu-fps": {
+			"type": "int",
+			"name": "EXP: FPS en menus",
+			"description": "FPS maximos en menus (fuera de niveles y editor). Se usa solo si la opcion correspondiente esta activa. Nunca sube de tu FPS objetivo.",
+			"default": 60,
+			"min": 10,
+			"max": 240,
+			"control": {
+				"slider": true,
+				"slider-step": 5
+			}
+		},
+		"pause-fps": {
+			"type": "int",
+			"name": "EXP: FPS en pausa",
+			"description": "FPS maximos en pausa. Se usa solo si la opcion correspondiente esta activa. Nunca sube de tu FPS objetivo.",
+			"default": 60,
+			"min": 10,
+			"max": 240,
+			"control": {
+				"slider": true,
+				"slider-step": 5
+			}
 		}
 	}
 }

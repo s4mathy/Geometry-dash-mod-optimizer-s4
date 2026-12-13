@@ -1,3 +1,7 @@
+# v1.5.1
+
+- Los FPS en menús y en pausa ahora son configurables (10 a 240): botones - y + en la ventana Experimentales, o el slider en los ajustes del mod. Nunca suben del FPS objetivo.
+
 # v1.5.0
 
 - Los experimentos ahora están en su propia ventana "Experimentales" (botón en la ventana del botón FPS). Al entrar sale un aviso de que pueden fallar y hay que pulsar OK. Cada experimento tiene un botón (i) con la descripción de lo que hace.

@@ -94,10 +94,14 @@ namespace {
 	bool g_paused = false;       // true con el menu de pausa abierto
 	int g_visInterval = 2;       // cada cuantos frames se actualiza el culling
 	unsigned g_visFrame = 0;
+	int g_menuFps = 60;          // tope de FPS en menus (si la opcion esta activa)
+	int g_pauseFps = 60;         // tope de FPS en pausa (si la opcion esta activa)
 
 	void reloadOpts() {
 		g_enabled = optEnabled();
 		g_profile = g_enabled && Mod::get()->getSettingValue<bool>("show-profiler");
+		g_menuFps = static_cast<int>(std::clamp<int64_t>(Mod::get()->getSettingValue<int64_t>("menu-fps"), 10, 240));
+		g_pauseFps = static_cast<int>(std::clamp<int64_t>(Mod::get()->getSettingValue<int64_t>("pause-fps"), 10, 240));
 		g_visInterval = static_cast<int>(std::max<int64_t>(2, Mod::get()->getSettingValue<int64_t>("visibility-interval")));
 		for (int i = 0; i < OptCount; i++) {
 			g_opts[i] = Mod::get()->getSettingValue<bool>(kOptKeys[i]);
@@ -114,10 +118,10 @@ namespace {
 		if (!optEnabled()) return requested;
 		double fps = targetFPS();
 		if (fps < 1.0) return requested;
-		// EXP: fuera de niveles y editor, maximo 60 FPS
-		if (g_opts[OptMenuCap] && !g_inGameplay && fps > 60.0) fps = 60.0;
-		// EXP: en pausa, maximo 60 FPS
-		if (g_opts[OptPauseCap] && g_paused && fps > 60.0) fps = 60.0;
+		// EXP: fuera de niveles y editor, tope configurable (nunca sube del FPS objetivo)
+		if (g_opts[OptMenuCap] && !g_inGameplay) fps = std::min(fps, static_cast<double>(g_menuFps));
+		// EXP: en pausa, tope configurable
+		if (g_opts[OptPauseCap] && g_paused) fps = std::min(fps, static_cast<double>(g_pauseFps));
 		return 1.0 / fps;
 	}
 
@@ -411,14 +415,14 @@ class OptimizerExpPopup : public Popup {
 		"half-particle-rate", "cull-skip", "menu-cap", "pause-cap", "free-textures", "offscreen-particles"
 	};
 	static constexpr char const* kNames[] = {
-		"Particulas a mitad de frecuencia", "Culling cada N frames", "Menus a 60 FPS",
-		"Pausa a 60 FPS", "Liberar texturas al entrar", "Sin particulas fuera de pantalla"
+		"Particulas a mitad de frecuencia", "Culling cada N frames", "FPS en menus",
+		"FPS en pausa", "Liberar texturas al entrar", "Sin particulas fuera de pantalla"
 	};
 	static constexpr char const* kDescs[] = {
 		"Actualiza cada sistema de particulas un frame si y otro no, con el doble de tiempo.\n\nMenos CPU cuando hay muchas particulas. Puede verse un poco menos fluido.",
 		"Actualiza la visibilidad de los objetos (culling) solo cada N frames. N se cambia en los ajustes del mod (de 2 a 6).\n\nMenos CPU en niveles grandes. Con FPS altos casi no se nota, pero puede aparecer algun objeto un instante tarde.",
-		"Fuera de los niveles y del editor usa maximo 60 FPS.\n\nMenos calor y menos bateria en los menus. No cambia los FPS dentro del nivel.",
-		"Mientras el juego esta en pausa usa maximo 60 FPS.\n\nAhorra calor y bateria cuando dejas el nivel en pausa.",
+		"Fuera de los niveles y del editor usa como maximo los FPS que elijas con los botones - y +.\n\nMenos calor y menos bateria en los menus. No cambia los FPS dentro del nivel.",
+		"Mientras el juego esta en pausa usa como maximo los FPS que elijas con los botones - y +.\n\nAhorra calor y bateria cuando dejas el nivel en pausa.",
 		"Al cargar un nivel libera de la memoria las texturas que ya no se usan.\n\nPuede reducir tirones en celulares con poca RAM. La carga del nivel puede tardar un poco mas.",
 		"No dibuja las particulas cuyo emisor esta fuera de la pantalla.\n\nMenos trabajo de dibujo. Puede cortar particulas que aun se ven cerca del borde."
 	};
@@ -426,9 +430,27 @@ class OptimizerExpPopup : public Popup {
 	static_assert(std::size(kKeys) == std::size(kNames), "kKeys y kNames deben tener la misma cantidad");
 	static_assert(std::size(kKeys) == std::size(kDescs), "kKeys y kDescs deben tener la misma cantidad");
 
+	// Opciones que llevan un valor de FPS que se cambia con - y +
+	static constexpr char const* fpsKey(int i) {
+		return i == 2 ? "menu-fps" : i == 3 ? "pause-fps" : nullptr;
+	}
+	CCLabelBMFont* m_fpsLabel[kCount] = {};
+
 	void onToggle(CCObject* sender) {
 		auto toggle = static_cast<CCMenuItemToggler*>(sender);
 		Mod::get()->setSettingValue<bool>(kKeys[toggle->getTag()], !toggle->isToggled());
+	}
+
+	// tag = fila * 2 + (1 si es +)
+	void onFps(CCObject* sender) {
+		int tag = static_cast<CCNode*>(sender)->getTag();
+		int i = tag / 2;
+		auto key = fpsKey(i);
+		if (!key) return;
+		int64_t value = Mod::get()->getSettingValue<int64_t>(key);
+		value = std::clamp<int64_t>(value + ((tag % 2) ? 10 : -10), 10, 240);
+		Mod::get()->setSettingValue<int64_t>(key, value);
+		if (m_fpsLabel[i]) m_fpsLabel[i]->setString(fmt::format("{}", value).c_str());
 	}
 
 	void onInfo(CCObject* sender) {
@@ -451,8 +473,30 @@ class OptimizerExpPopup : public Popup {
 			auto label = CCLabelBMFont::create(kNames[i], "bigFont.fnt");
 			label->setAnchorPoint({0.f, .5f});
 			label->setPosition({48.f, y});
-			label->limitLabelWidth(280.f, .5f, .1f);
+			label->limitLabelWidth(fpsKey(i) ? 185.f : 280.f, .5f, .1f);
 			m_mainLayer->addChild(label);
+
+			if (auto key = fpsKey(i)) {
+				auto minusSprite = CCSprite::createWithSpriteFrameName("GJ_arrow_01_001.png");
+				minusSprite->setScale(.45f);
+				auto minus = CCMenuItemSpriteExtra::create(minusSprite, this, menu_selector(OptimizerExpPopup::onFps));
+				minus->setTag(i * 2);
+				minus->setPosition({262.f, y});
+				m_buttonMenu->addChild(minus);
+
+				m_fpsLabel[i] = CCLabelBMFont::create(fmt::format("{}", Mod::get()->getSettingValue<int64_t>(key)).c_str(), "bigFont.fnt");
+				m_fpsLabel[i]->setScale(.45f);
+				m_fpsLabel[i]->setPosition({298.f, y});
+				m_mainLayer->addChild(m_fpsLabel[i]);
+
+				auto plusSprite = CCSprite::createWithSpriteFrameName("GJ_arrow_01_001.png");
+				plusSprite->setScale(.45f);
+				plusSprite->setFlipX(true);
+				auto plus = CCMenuItemSpriteExtra::create(plusSprite, this, menu_selector(OptimizerExpPopup::onFps));
+				plus->setTag(i * 2 + 1);
+				plus->setPosition({334.f, y});
+				m_buttonMenu->addChild(plus);
+			}
 
 			auto icon = CCSprite::createWithSpriteFrameName("GJ_infoIcon_001.png");
 			icon->setScale(.6f);
@@ -671,6 +715,8 @@ $on_mod(Loaded) {
 	}
 	listenForSettingChanges<bool>("menu-cap", [](bool) { reloadOpts(); reapplyInterval(); });
 	listenForSettingChanges<bool>("pause-cap", [](bool) { reloadOpts(); reapplyInterval(); });
+	listenForSettingChanges<int64_t>("menu-fps", [](int64_t) { reloadOpts(); reapplyInterval(); });
+	listenForSettingChanges<int64_t>("pause-fps", [](int64_t) { reloadOpts(); reapplyInterval(); });
 	listenForSettingChanges<int64_t>("visibility-interval", [](int64_t) { reloadOpts(); });
 	listenForSettingChanges<bool>("unlimited", [](bool) { reapplyInterval(); });
 	listenForSettingChanges<int64_t>("target-fps", [](int64_t) { reapplyInterval(); });
