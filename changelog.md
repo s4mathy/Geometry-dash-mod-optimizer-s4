@@ -1,3 +1,10 @@
+# v1.3.2
+
+- Compatible con Geometry Dash 2.2091 (Geode 6): ahora hay un .geode para cada versión del juego.
+  - `optimizer-s4-2.2081.geode` para GD 2.2081 (Geode 5).
+  - `optimizer-s4-2.2091.geode` para GD 2.2091 (Geode 6.1.0 o posterior).
+- Cada .geode sirve para Windows y Android.
+
 # v1.3.1
 
 - Arreglado: crash al pulsar el botón FPS en la pausa (la lista de opciones tenía un conteo mal puesto y dejaba un texto vacío). Ahora el tamaño se calcula solo.
