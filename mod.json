@@ -5,7 +5,7 @@
 		"android": "*",
 		"mac": "*"
 	},
-	"version": "v1.4.0",
+	"version": "v1.5.0",
 	"id": "s4mathy.optimizer-s4",
 	"name": "Optimizer S4",
 	"developer": "s4mathy",
@@ -152,6 +152,30 @@
 			"type": "bool",
 			"name": "EXP: limitar FPS en menus a 60",
 			"description": "Experimental. Fuera de los niveles y del editor usa maximo 60 FPS: menos calor y bateria.",
+			"default": false
+		},
+		"hide-shaders": {
+			"type": "bool",
+			"name": "Quitar shaders de los niveles",
+			"description": "No aplica los efectos de shader (triggers de shader) de los niveles. Menos carga de GPU. Si la pantalla se ve mal, apagala.",
+			"default": false
+		},
+		"pause-cap": {
+			"type": "bool",
+			"name": "EXP: pausa a 60 FPS",
+			"description": "Experimental. Mientras el juego esta en pausa usa maximo 60 FPS.",
+			"default": false
+		},
+		"free-textures": {
+			"type": "bool",
+			"name": "EXP: liberar texturas al entrar",
+			"description": "Experimental. Al cargar un nivel libera las texturas que ya no se usan.",
+			"default": false
+		},
+		"offscreen-particles": {
+			"type": "bool",
+			"name": "EXP: sin particulas fuera de pantalla",
+			"description": "Experimental. No dibuja particulas cuyo emisor esta fuera de la pantalla.",
 			"default": false
 		}
 	}

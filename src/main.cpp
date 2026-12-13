@@ -19,6 +19,13 @@
 #include <Geode/modify/PlayLayer.hpp>
 #include <Geode/modify/PauseLayer.hpp>
 #include <Geode/modify/PlayerObject.hpp>
+#include <Geode/modify/ShaderLayer.hpp>
+#if __has_include(<Geode/ui/GeodeUI.hpp>)
+#include <Geode/ui/GeodeUI.hpp>
+#endif
+#if __has_include(<Geode/ui/General.hpp>)
+#include <Geode/ui/General.hpp>
+#endif
 #include <Geode/binding/CCMenuItemToggler.hpp>
 #include <Geode/ui/BasedButtonSprite.hpp>
 #include <Geode/ui/Popup.hpp>
@@ -72,16 +79,19 @@ namespace {
 	enum Opt {
 		OptParticles, OptDeath, OptBackground, OptMiddleground,
 		OptGround, OptTrails, OptDecoration, OptShake, OptGlow, OptHud,
-		OptParticleHalf, OptCullSkip, OptMenuCap, OptCount
+		OptParticleHalf, OptCullSkip, OptMenuCap,
+		OptShaders, OptPauseCap, OptFreeTextures, OptOffscreenParticles, OptCount
 	};
 	constexpr char const* kOptKeys[OptCount] = {
 		"hide-particles", "hide-death-effect", "hide-background", "hide-middleground",
 		"hide-ground", "hide-trails", "hide-decoration", "no-shake", "hide-glow", "hide-hud",
-		"half-particle-rate", "cull-skip", "menu-cap"
+		"half-particle-rate", "cull-skip", "menu-cap",
+		"hide-shaders", "pause-cap", "free-textures", "offscreen-particles"
 	};
 	bool g_enabled = true;
 	bool g_opts[OptCount] = {};
 	bool g_inGameplay = false;   // true dentro de un nivel o del editor
+	bool g_paused = false;       // true con el menu de pausa abierto
 	int g_visInterval = 2;       // cada cuantos frames se actualiza el culling
 	unsigned g_visFrame = 0;
 
@@ -106,6 +116,8 @@ namespace {
 		if (fps < 1.0) return requested;
 		// EXP: fuera de niveles y editor, maximo 60 FPS
 		if (g_opts[OptMenuCap] && !g_inGameplay && fps > 60.0) fps = 60.0;
+		// EXP: en pausa, maximo 60 FPS
+		if (g_opts[OptPauseCap] && g_paused && fps > 60.0) fps = 60.0;
 		return 1.0 / fps;
 	}
 
@@ -131,6 +143,14 @@ class $modify(OptimizerApp, CCApplication) {
 class $modify(OptimizerParticles, CCParticleSystemQuad) {
 	void draw() {
 		if (visualOn(OptParticles)) return;
+		if (visualOn(OptOffscreenParticles)) {
+			// EXP: emisor fuera de pantalla (con margen) = no se dibuja
+			if (auto parent = this->getParent()) {
+				auto world = parent->convertToWorldSpace(this->getPosition());
+				auto win = CCDirector::get()->getWinSize();
+				if (world.x < -150.f || world.x > win.width + 150.f || world.y < -150.f || world.y > win.height + 150.f) return;
+			}
+		}
 		CCParticleSystemQuad::draw();
 	}
 
@@ -139,6 +159,22 @@ class $modify(OptimizerParticles, CCParticleSystemQuad) {
 	void updateQuadWithParticle(tCCParticle* particle, CCPoint const& newPosition) {
 		if (visualOn(OptParticles)) return;
 		CCParticleSystemQuad::updateQuadWithParticle(particle, newPosition);
+	}
+};
+
+// Sin shaders: se dibuja el nivel normal, sin el paso de shader ni sus calculos.
+class $modify(OptimizerShader, ShaderLayer) {
+	void visit() {
+		if (visualOn(OptShaders)) {
+			CCNode::visit();
+			return;
+		}
+		ShaderLayer::visit();
+	}
+
+	void performCalculations() {
+		if (visualOn(OptShaders)) return;
+		ShaderLayer::performCalculations();
 	}
 };
 
@@ -178,6 +214,29 @@ class $modify(OptimizerPlay, PlayLayer) {
 	void updateVisibility(float dt) {
 		if (visualOn(OptCullSkip) && (g_visFrame++ % static_cast<unsigned>(g_visInterval)) != 0) return;
 		PlayLayer::updateVisibility(dt);
+	}
+
+	// EXP: marca la pausa para poder limitar los FPS mientras dura.
+	void pauseGame(bool unfocused) {
+		PlayLayer::pauseGame(unfocused);
+		if (!g_paused) {
+			g_paused = true;
+			if (g_opts[OptPauseCap]) reapplyInterval();
+		}
+	}
+
+	void resume() {
+		PlayLayer::resume();
+		if (g_paused) {
+			g_paused = false;
+			if (g_opts[OptPauseCap]) reapplyInterval();
+		}
+	}
+
+	// EXP: libera texturas sin usar al terminar de cargar el nivel.
+	void setupHasCompleted() {
+		PlayLayer::setupHasCompleted();
+		if (visualOn(OptFreeTextures)) CCTextureCache::sharedTextureCache()->removeUnusedTextures();
 	}
 
 	// Al reiniciar el intento el culling vuelve a correr de inmediato.
@@ -345,20 +404,98 @@ namespace {
 
 // ---------- Botón en la pausa ----------
 
+// ---------- Ventana de experimentales (con aviso previo y descripcion de cada una) ----------
+
+class OptimizerExpPopup : public Popup {
+	static constexpr char const* kKeys[] = {
+		"half-particle-rate", "cull-skip", "menu-cap", "pause-cap", "free-textures", "offscreen-particles"
+	};
+	static constexpr char const* kNames[] = {
+		"Particulas a mitad de frecuencia", "Culling cada N frames", "Menus a 60 FPS",
+		"Pausa a 60 FPS", "Liberar texturas al entrar", "Sin particulas fuera de pantalla"
+	};
+	static constexpr char const* kDescs[] = {
+		"Actualiza cada sistema de particulas un frame si y otro no, con el doble de tiempo.\n\nMenos CPU cuando hay muchas particulas. Puede verse un poco menos fluido.",
+		"Actualiza la visibilidad de los objetos (culling) solo cada N frames. N se cambia en los ajustes del mod (de 2 a 6).\n\nMenos CPU en niveles grandes. Con FPS altos casi no se nota, pero puede aparecer algun objeto un instante tarde.",
+		"Fuera de los niveles y del editor usa maximo 60 FPS.\n\nMenos calor y menos bateria en los menus. No cambia los FPS dentro del nivel.",
+		"Mientras el juego esta en pausa usa maximo 60 FPS.\n\nAhorra calor y bateria cuando dejas el nivel en pausa.",
+		"Al cargar un nivel libera de la memoria las texturas que ya no se usan.\n\nPuede reducir tirones en celulares con poca RAM. La carga del nivel puede tardar un poco mas.",
+		"No dibuja las particulas cuyo emisor esta fuera de la pantalla.\n\nMenos trabajo de dibujo. Puede cortar particulas que aun se ven cerca del borde."
+	};
+	static constexpr int kCount = static_cast<int>(std::size(kKeys));
+	static_assert(std::size(kKeys) == std::size(kNames), "kKeys y kNames deben tener la misma cantidad");
+	static_assert(std::size(kKeys) == std::size(kDescs), "kKeys y kDescs deben tener la misma cantidad");
+
+	void onToggle(CCObject* sender) {
+		auto toggle = static_cast<CCMenuItemToggler*>(sender);
+		Mod::get()->setSettingValue<bool>(kKeys[toggle->getTag()], !toggle->isToggled());
+	}
+
+	void onInfo(CCObject* sender) {
+		int i = static_cast<CCNode*>(sender)->getTag();
+		FLAlertLayer::create(kNames[i], kDescs[i], "OK")->show();
+	}
+
+	bool init() {
+		if (!Popup::init(400.f, 250.f)) return false;
+		this->setTitle("Experimentales");
+
+		for (int i = 0; i < kCount; i++) {
+			float y = 192.f - 28.f * i;
+			auto toggle = CCMenuItemToggler::createWithStandardSprites(this, menu_selector(OptimizerExpPopup::onToggle), .65f);
+			toggle->setTag(i);
+			toggle->toggle(Mod::get()->getSettingValue<bool>(kKeys[i]));
+			toggle->setPosition({28.f, y});
+			m_buttonMenu->addChild(toggle);
+
+			auto label = CCLabelBMFont::create(kNames[i], "bigFont.fnt");
+			label->setAnchorPoint({0.f, .5f});
+			label->setPosition({48.f, y});
+			label->limitLabelWidth(280.f, .5f, .1f);
+			m_mainLayer->addChild(label);
+
+			auto icon = CCSprite::createWithSpriteFrameName("GJ_infoIcon_001.png");
+			icon->setScale(.6f);
+			auto info = CCMenuItemSpriteExtra::create(icon, this, menu_selector(OptimizerExpPopup::onInfo));
+			info->setTag(i);
+			info->setPosition({372.f, y});
+			m_buttonMenu->addChild(info);
+		}
+
+		auto note = CCLabelBMFont::create("Pueden fallar. Si algo se ve mal, apagalas. Toca (i) para ver que hace cada una.", "chatFont.fnt");
+		note->setScale(.5f);
+		note->setOpacity(170);
+		note->setPosition({200.f, 14.f});
+		m_mainLayer->addChild(note);
+		return true;
+	}
+
+public:
+	static OptimizerExpPopup* create() {
+		auto popup = new OptimizerExpPopup();
+		if (popup->init()) {
+			popup->autorelease();
+			return popup;
+		}
+		delete popup;
+		return nullptr;
+	}
+};
+
+// ---------- Ventana principal ----------
+
 class OptimizerPopup : public Popup {
 	static constexpr char const* kKeys[] = {
 		"enabled", "unlimited", "show-fps", "show-profiler",
 		"hide-particles", "hide-death-effect", "hide-background",
 		"hide-middleground", "hide-ground", "hide-trails", "hide-decoration", "no-shake",
-		"hide-glow", "hide-hud",
-		"half-particle-rate", "cull-skip", "menu-cap"
+		"hide-glow", "hide-hud", "hide-shaders"
 	};
 	static constexpr char const* kNames[] = {
 		"Activar Optimizer S4", "FPS sin limite", "Contador de FPS", "Perfil de rendimiento",
 		"Quitar particulas", "Quitar efecto de muerte", "Quitar fondo",
 		"Quitar fondo medio", "Quitar suelo", "Quitar estelas y ola", "Quitar decoracion", "Quitar sacudida",
-		"Quitar brillo (glow)", "Quitar barra de progreso",
-		"EXP: particulas a mitad de frecuencia", "EXP: culling cada N frames", "EXP: menus a 60 FPS"
+		"Quitar brillo (glow)", "Quitar barra de progreso", "Quitar shaders"
 	};
 
 	// El tamano sale de la lista, nunca a mano (antes un conteo mal puesto dejaba un texto nulo y crasheaba).
@@ -370,6 +507,18 @@ class OptimizerPopup : public Popup {
 	void onToggle(CCObject* sender) {
 		auto toggle = static_cast<CCMenuItemToggler*>(sender);
 		Mod::get()->setSettingValue<bool>(kKeys[toggle->getTag()], !toggle->isToggled());
+	}
+
+	// Aviso antes de entrar a las opciones experimentales
+	void onExperimental(CCObject*) {
+		createQuickPopup(
+			"Experimentales",
+			"Estas opciones son <cr>experimentales</c> y algunas pueden <cr>fallar</c> o cerrar el juego.\n\nSi algo falla, apagalas desde aqui.\n\nContinuar?",
+			"Cancelar", "OK",
+			[](FLAlertLayer*, bool btn2) {
+				if (btn2) OptimizerExpPopup::create()->show();
+			}
+		);
 	}
 
 	bool init() {
@@ -391,6 +540,13 @@ class OptimizerPopup : public Popup {
 			label->limitLabelWidth(140.f, .42f, .1f);
 			m_mainLayer->addChild(label);
 		}
+
+		auto exp = CCMenuItemSpriteExtra::create(
+			ButtonSprite::create("Experimentales", "goldFont.fnt", "GJ_button_05.png", .7f),
+			this, menu_selector(OptimizerPopup::onExperimental)
+		);
+		exp->setPosition({200.f, 42.f});
+		m_buttonMenu->addChild(exp);
 
 		auto note = CCLabelBMFont::create("Algunas opciones pueden afectar la visibilidad", "chatFont.fnt");
 		note->setScale(.55f);
@@ -475,9 +631,11 @@ class $modify(OptimizerDirector, CCDirector) {
 					}
 				}
 			}
-			if (gameplay != g_inGameplay) {
+			bool wasPaused = g_paused;
+			g_paused = false;
+			if (gameplay != g_inGameplay || wasPaused) {
 				g_inGameplay = gameplay;
-				if (g_opts[OptMenuCap]) reapplyInterval();
+				if (g_opts[OptMenuCap] || g_opts[OptPauseCap]) reapplyInterval();
 			}
 		}
 		if (Mod::get()->getSettingValue<bool>("show-fps") || Mod::get()->getSettingValue<bool>("show-profiler")) {
@@ -512,6 +670,7 @@ $on_mod(Loaded) {
 		listenForSettingChanges<bool>(key, [](bool) { reloadOpts(); });
 	}
 	listenForSettingChanges<bool>("menu-cap", [](bool) { reloadOpts(); reapplyInterval(); });
+	listenForSettingChanges<bool>("pause-cap", [](bool) { reloadOpts(); reapplyInterval(); });
 	listenForSettingChanges<int64_t>("visibility-interval", [](int64_t) { reloadOpts(); });
 	listenForSettingChanges<bool>("unlimited", [](bool) { reapplyInterval(); });
 	listenForSettingChanges<int64_t>("target-fps", [](int64_t) { reapplyInterval(); });

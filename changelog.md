@@ -1,3 +1,9 @@
+# v1.5.0
+
+- Los experimentos ahora están en su propia ventana "Experimentales" (botón en la ventana del botón FPS). Al entrar sale un aviso de que pueden fallar y hay que pulsar OK. Cada experimento tiene un botón (i) con la descripción de lo que hace.
+- Nuevos experimentos: pausa a 60 FPS, liberar texturas al entrar a un nivel, sin partículas fuera de pantalla.
+- Nueva opción: quitar shaders de los niveles.
+
 # v1.4.0
 
 Experimentos de render (todos apagados por defecto, cada uno con su interruptor en el botón FPS de la pausa):
