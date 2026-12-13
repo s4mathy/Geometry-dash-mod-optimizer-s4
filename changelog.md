@@ -1,3 +1,11 @@
+# v1.4.0
+
+Experimentos de render (todos apagados por defecto, cada uno con su interruptor en el botón FPS de la pausa):
+
+- EXP: partículas a mitad de frecuencia (menos CPU con muchas partículas).
+- EXP: culling cada N frames (N configurable de 2 a 6). Con FPS altos casi no se nota; puede aparecer algún objeto tarde.
+- EXP: limitar FPS a 60 en menús (fuera de niveles y editor).
+
 # v1.3.2
 
 - Compatible con Geometry Dash 2.2091 (Geode 6): ahora hay un .geode para cada versión del juego.

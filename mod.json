@@ -5,7 +5,7 @@
 		"android": "*",
 		"mac": "*"
 	},
-	"version": "v1.3.2",
+	"version": "v1.4.0",
 	"id": "s4mathy.optimizer-s4",
 	"name": "Optimizer S4",
 	"developer": "s4mathy",
@@ -122,6 +122,36 @@
 			"type": "bool",
 			"name": "Perfil de rendimiento",
 			"description": "Muestra junto al contador: ms de logica y de dibujado por frame, lotes y quads. Sirve para saber que pesa mas.",
+			"default": false
+		},
+		"half-particle-rate": {
+			"type": "bool",
+			"name": "EXP: particulas a media frecuencia",
+			"description": "Experimental. Actualiza cada particula la mitad de los frames (con el doble de tiempo). Menos CPU con muchas particulas.",
+			"default": false
+		},
+		"cull-skip": {
+			"type": "bool",
+			"name": "EXP: culling cada N frames",
+			"description": "Experimental. Actualiza la visibilidad de objetos solo cada N frames. Con FPS altos casi no se nota; puede aparecer algun objeto tarde.",
+			"default": false
+		},
+		"visibility-interval": {
+			"type": "int",
+			"name": "EXP: N frames del culling",
+			"description": "Cada cuantos frames se actualiza la visibilidad (si 'culling cada N frames' esta activo).",
+			"default": 2,
+			"min": 2,
+			"max": 6,
+			"control": {
+				"slider": true,
+				"slider-step": 1
+			}
+		},
+		"menu-cap": {
+			"type": "bool",
+			"name": "EXP: limitar FPS en menus a 60",
+			"description": "Experimental. Fuera de los niveles y del editor usa maximo 60 FPS: menos calor y bateria.",
 			"default": false
 		}
 	}

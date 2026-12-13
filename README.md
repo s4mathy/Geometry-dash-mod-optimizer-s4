@@ -12,6 +12,8 @@ Mod de [Geode](https://geode-sdk.org) para Geometry Dash **2.2081 y 2.2091** (Wi
   - Quitar partículas, efecto de muerte, sacudida de cámara.
   - Quitar fondo, fondo medio, suelo, estelas y ola, decoración, brillo (glow), barra de progreso.
 
+- Experimentos de render (apagados por defecto): partículas a mitad de frecuencia, culling cada N frames, menús a 60 FPS.
+
 ## Qué NO toca
 
 Física, TPS, hitboxes, noclip, input, velocidad ni tiempos de intento.

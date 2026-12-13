@@ -10,6 +10,7 @@
 #include <Geode/loader/SettingV3.hpp>
 #include <Geode/modify/CCApplication.hpp>
 #include <Geode/modify/CCDirector.hpp>
+#include <Geode/modify/CCParticleSystem.hpp>
 #include <Geode/modify/CCParticleSystemQuad.hpp>
 #include <Geode/modify/CCScheduler.hpp>
 #include <Geode/modify/CCSpriteBatchNode.hpp>
@@ -70,18 +71,24 @@ namespace {
 	// miles de veces por segundo y leer los ajustes ahi seria lento.
 	enum Opt {
 		OptParticles, OptDeath, OptBackground, OptMiddleground,
-		OptGround, OptTrails, OptDecoration, OptShake, OptGlow, OptHud, OptCount
+		OptGround, OptTrails, OptDecoration, OptShake, OptGlow, OptHud,
+		OptParticleHalf, OptCullSkip, OptMenuCap, OptCount
 	};
 	constexpr char const* kOptKeys[OptCount] = {
 		"hide-particles", "hide-death-effect", "hide-background", "hide-middleground",
-		"hide-ground", "hide-trails", "hide-decoration", "no-shake", "hide-glow", "hide-hud"
+		"hide-ground", "hide-trails", "hide-decoration", "no-shake", "hide-glow", "hide-hud",
+		"half-particle-rate", "cull-skip", "menu-cap"
 	};
 	bool g_enabled = true;
 	bool g_opts[OptCount] = {};
+	bool g_inGameplay = false;   // true dentro de un nivel o del editor
+	int g_visInterval = 2;       // cada cuantos frames se actualiza el culling
+	unsigned g_visFrame = 0;
 
 	void reloadOpts() {
 		g_enabled = optEnabled();
 		g_profile = g_enabled && Mod::get()->getSettingValue<bool>("show-profiler");
+		g_visInterval = static_cast<int>(std::max<int64_t>(2, Mod::get()->getSettingValue<int64_t>("visibility-interval")));
 		for (int i = 0; i < OptCount; i++) {
 			g_opts[i] = Mod::get()->getSettingValue<bool>(kOptKeys[i]);
 		}
@@ -97,6 +104,8 @@ namespace {
 		if (!optEnabled()) return requested;
 		double fps = targetFPS();
 		if (fps < 1.0) return requested;
+		// EXP: fuera de niveles y editor, maximo 60 FPS
+		if (g_opts[OptMenuCap] && !g_inGameplay && fps > 60.0) fps = 60.0;
 		return 1.0 / fps;
 	}
 
@@ -133,6 +142,28 @@ class $modify(OptimizerParticles, CCParticleSystemQuad) {
 	}
 };
 
+// EXP: cada sistema de particulas se actualiza un frame si y otro no, con el doble de dt.
+class $modify(OptimizerParticleRate, CCParticleSystem) {
+	struct Fields {
+		bool odd = false;
+		float acc = 0.f;
+	};
+
+	void update(float dt) {
+		if (!visualOn(OptParticleHalf)) {
+			CCParticleSystem::update(dt);
+			return;
+		}
+		auto f = m_fields.self();
+		f->acc += dt;
+		f->odd = !f->odd;
+		if (f->odd) return;
+		float total = f->acc;
+		f->acc = 0.f;
+		CCParticleSystem::update(total);
+	}
+};
+
 class $modify(OptimizerPlayer, PlayerObject) {
 	void playDeathEffect() {
 		if (visualOn(OptDeath)) return;
@@ -143,6 +174,18 @@ class $modify(OptimizerPlayer, PlayerObject) {
 // Fondo, suelo y estelas: se ocultan cada frame porque el juego los vuelve a mostrar.
 // Al apagar una opcion vuelven al reiniciar el nivel.
 class $modify(OptimizerPlay, PlayLayer) {
+	// EXP: la visibilidad de objetos (culling) se actualiza solo cada N frames.
+	void updateVisibility(float dt) {
+		if (visualOn(OptCullSkip) && (g_visFrame++ % static_cast<unsigned>(g_visInterval)) != 0) return;
+		PlayLayer::updateVisibility(dt);
+	}
+
+	// Al reiniciar el intento el culling vuelve a correr de inmediato.
+	void resetLevel() {
+		g_visFrame = 0;
+		PlayLayer::resetLevel();
+	}
+
 	void postUpdate(float dt) {
 		PlayLayer::postUpdate(dt);
 		if (!g_enabled) return;
@@ -307,13 +350,15 @@ class OptimizerPopup : public Popup {
 		"enabled", "unlimited", "show-fps", "show-profiler",
 		"hide-particles", "hide-death-effect", "hide-background",
 		"hide-middleground", "hide-ground", "hide-trails", "hide-decoration", "no-shake",
-		"hide-glow", "hide-hud"
+		"hide-glow", "hide-hud",
+		"half-particle-rate", "cull-skip", "menu-cap"
 	};
 	static constexpr char const* kNames[] = {
 		"Activar Optimizer S4", "FPS sin limite", "Contador de FPS", "Perfil de rendimiento",
 		"Quitar particulas", "Quitar efecto de muerte", "Quitar fondo",
 		"Quitar fondo medio", "Quitar suelo", "Quitar estelas y ola", "Quitar decoracion", "Quitar sacudida",
-		"Quitar brillo (glow)", "Quitar barra de progreso"
+		"Quitar brillo (glow)", "Quitar barra de progreso",
+		"EXP: particulas a mitad de frecuencia", "EXP: culling cada N frames", "EXP: menus a 60 FPS"
 	};
 
 	// El tamano sale de la lista, nunca a mano (antes un conteo mal puesto dejaba un texto nulo y crasheaba).
@@ -328,12 +373,12 @@ class OptimizerPopup : public Popup {
 	}
 
 	bool init() {
-		if (!Popup::init(400.f, 245.f)) return false;
+		if (!Popup::init(400.f, 275.f)) return false;
 		this->setTitle("Optimizer S4");
 
 		for (int i = 0; i < kCount; i++) {
 			float x = i < kPerColumn ? 28.f : 218.f;
-			float y = 192.f - 22.f * (i % kPerColumn);
+			float y = 222.f - 22.f * (i % kPerColumn);
 			auto toggle = CCMenuItemToggler::createWithStandardSprites(this, menu_selector(OptimizerPopup::onToggle), .65f);
 			toggle->setTag(i);
 			toggle->toggle(Mod::get()->getSettingValue<bool>(kKeys[i]));
@@ -420,6 +465,21 @@ class $modify(OptimizerPauseLayer, PauseLayer) {
 class $modify(OptimizerDirector, CCDirector) {
 	void willSwitchToScene(CCScene* scene) {
 		CCDirector::willSwitchToScene(scene);
+		{
+			bool gameplay = false;
+			if (scene && scene->getChildren()) {
+				for (auto child : CCArrayExt<CCNode*>(scene->getChildren())) {
+					if (typeinfo_cast<PlayLayer*>(child) || typeinfo_cast<LevelEditorLayer*>(child)) {
+						gameplay = true;
+						break;
+					}
+				}
+			}
+			if (gameplay != g_inGameplay) {
+				g_inGameplay = gameplay;
+				if (g_opts[OptMenuCap]) reapplyInterval();
+			}
+		}
 		if (Mod::get()->getSettingValue<bool>("show-fps") || Mod::get()->getSettingValue<bool>("show-profiler")) {
 			attachCounter(scene);
 		}
@@ -451,6 +511,8 @@ $on_mod(Loaded) {
 	for (auto key : kOptKeys) {
 		listenForSettingChanges<bool>(key, [](bool) { reloadOpts(); });
 	}
+	listenForSettingChanges<bool>("menu-cap", [](bool) { reloadOpts(); reapplyInterval(); });
+	listenForSettingChanges<int64_t>("visibility-interval", [](int64_t) { reloadOpts(); });
 	listenForSettingChanges<bool>("unlimited", [](bool) { reapplyInterval(); });
 	listenForSettingChanges<int64_t>("target-fps", [](int64_t) { reapplyInterval(); });
 	listenForSettingChanges<bool>("show-fps", [](bool) { refreshCounter(); });
